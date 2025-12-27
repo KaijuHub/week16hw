@@ -1,0 +1,117 @@
+What is VPC veering?
+- networking between 2 vpc that enables you to route traffic between them using private IPv4 addresses or IPv6 addresses
+- neither a gateway nor VPN connection, does not rely on a separate piece of hardware
+- main drawback is that it opens up everything inside the network (all ports and protocols are open to the neighboring VPC)
+
+vpc (virtual private cloud) is your network inside of the cloud
+
+Peer to Peer: you and your friend facetime and are obviously both invited to directly FT
+
+VPC peering: some dude can hack your laptop camera to check up on you in your bedroom, living room, bathroom etc whenever because you forgot to block your camera
+
+zero trust security - a security strategy, an approach in designing and implementing a set of security principles. it is not a product or device
+- verify explicitly - Always authenticate and authorize based on all available data points
+- use least privilege access - Limit user access with Just-In-Time and Just-Enough-Access (JIT/JEA), risk-based adaptive policies, and data protection
+- assume breach - Minimize blast radius and segment access. Verify end-to-end encryption and use analytics to get visibility, drive threat detection, and improve defenses
+
+vpc peering is for TESTING PURPOSES in the job!!
+
+If you use it in dev or staging in a corp infrastructure, usually the subnets are private and behind the organization's firewall.
+
+VPC Peering Set Up
+prereq.
+- 2 VPCs that dont have overlapping CIDR blocks
+- appropriate permissions in IAM
+- VPC route tables
+
+step 1: identify VPCs to peer (VPC IDs, different regions from each other)
+ 
+ VPC 1 = Tokyo (ap-northeast-1)
+
+root vpc - 10.21.0.0/16
+
+10.21.1.0/24
+10.21.2.0/24
+10.21.3.0/24
+
+10.21.11.0/24
+10.21.12.0/24
+10.21.13.0/24
+
+VPC 2 = N. Cali (us-west-1)
+
+root vpc - 10.22.0.0/16
+
+10.22.9.0/24
+10.22.8.0/24
+
+10.22.19.0/24
+10.22.18.0/24
+
+step 2: create a VPC peering connection
+- log into aws
+- go to vpc dashboard
+- create a peering connection
+	- on left sidebar, select peering connections, click create peering connection (orange button)
+	- fill in details (peering connection name)
+	- VPC requester: select the VPC 1 (initiator of request)
+	- VPC accepter: choose the VPC 2 (the receiver)
+	- if VPC is in another account or region, input account ID and region details of the accepter VPC
+	- submit peering request
+		- once filled in, click create peering connection. connection request should be pending and must be accepted by the other VPC
+
+Step 3: accept the VPC peering connection
+- go to peering connections
+- on VPC dashboard of the accepter account, go to peering connection
+- accept the request 
+	- select the peering connection you created, click actions, select accept request. this will establish the peering connection between VPC 1 & 2
+
+step 4: update route tables
+
+**for the 2 VPCs to communicate, you must update their route tables to allow traffic to flow thru the peering connection**
+
+- navigate to route tables (select route tables from left-hand menu)
+- update the route for VPC 1
+	- select the route table for VPC 1
+	- click routes > edit routes > add route
+	- for destination, enter cidr block of VPC 2 (10.22.0.0/16)
+	- for target, choose the peering connection ID created earlier
+- update the route for VPC B
+	- select the route table for VPC 2
+	- click routes > edit routes > add route
+	- for destination, enter cidr block of VPC 1 (10.21.0.0/16)
+	- for target, choose the peering connection ID created earlier
+
+step 5: update (or create) security groups
+both VPCs have their own SGs, which acts as firewalls for controlling traffic. To ensure proper communication, you need to update SG rules to allow traffic from the peered VPC
+
+- navigate to SGs (in the VPC console, select SGs from left-hand menu)
+- modify rules for VPC 1
+	- select the SG associated w/ the instances in VPC 1
+	- add inbound rules that allow traffic from the CIDR block of VPC 2
+	- repeat for outbound rules (IF NECCESSARY)
+- modify rules for VPC 2
+	- select the SG associated w/ the instances in VPC 2
+	- add inbound rules that allow traffic from the CIDR block of VPC 1
+	- repeat for outbound rules (IF NECCESSARY)
+- SSH > anywhere
+- All ICMP -IPv4 > (CIDR of other VPC)
+- do this to both VPCs
+- ![[vpcpeering.png]]
+
+create EC2
+- name, no key pair, edit key pair select VPC 1, select SG associated w/ VPC, no advanced details needed
+- launch instance (orange button)
+
+EC2 instance connect
+- ping the servers from peered region
+- ping (insert cidr)
+- "c" to stop
+
+teardown
+in click ops delete eip, igw, ngw & vpc
+
+useful documentation/reading material
+https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html
+https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-overview
+https://medium.com/@deepakbajaj20/how-to-set-up-vpc-peering-in-aws-a-step-by-step-guide-a009201ac421
